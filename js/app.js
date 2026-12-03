@@ -8,7 +8,7 @@ if (!window.noodleBLE || !window.NoodleAIBLE || !window.NoodleMetrics) {
 
 const $=id=>document.getElementById(id);
 const REP_LABEL={accel:'Accelerometer',gyro:'Gyroscope','accel+gyro':'Accel + Gyro',quaternion:'Relative Quaternion',velocity:'Estimated Velocity','velocity+quaternion':'Velocity + Quaternion','accel-dir+mag':'Accel direction + magnitude (unit XYZ, |a|)','accel+roll+pitch':'Accel XYZ + gravity-referenced roll and pitch'};
-const MAX_CLASSES=10; // Keep in sync with NoodleAIModel::MAX_CLASSES in the ESP32 firmware.
+const MAX_CLASSES=20; // Keep in sync with NoodleAIModel::MAX_CLASSES in the ESP32 firmware.
 const state={
   labels:[],samples:[],rawSamples:[],recordingQuat:null,targets:[],rawLengths:[],durationsMs:[],N:100,setupLocked:false,trainingInProgress:false,
   pendingRaw:null,pendingWindow:null,pendingLabelIndex:null,pendingDurationMs:0,pendingGestureEnd:null,recording:null,
@@ -187,7 +187,37 @@ $('discardSampleBtn').addEventListener('click',()=>{state.recording=null;state.p
 
 $('saveDatasetBtn').addEventListener('click',async()=>{try{const blob=await NAI.buildDatasetNpzBlob(datasetObject());downloadBlob(blob,'noodleai_dataset.npz');log('Saved NAI4 dataset (.npz).');}catch(e){alert(e.message);}});
 $('loadDatasetBtn').addEventListener('click',()=>$('datasetFile').click());
-$('datasetFile').addEventListener('change',async e=>{try{const file=e.target.files[0];if(!file)return;if((state.targets.length||state.setupLocked)&&!confirm('Replace the current dataset/setup?'))return;const arrays=await NAI.loadNpz(file);const ds=NAI.parseDatasetArrays(arrays);resetDataset(false);state.N=ds.N;$('normalizedLength').value=String(ds.N);state.labels=[...ds.labels];state.samples=ds.Xrows.map(r=>Float32Array.from(r));state.targets=Array.from(ds.y,Number);state.rawSamples=ds.rawRows?ds.rawRows.map(r=>({data:Float32Array.from(r.data),length:r.length,quat:r.quat?Float32Array.from(r.quat):null})):[];state.rawLengths=arrays.raw_lengths?Array.from(arrays.raw_lengths.data,Number):Array(state.targets.length).fill(ds.N);state.durationsMs=arrays.durations_ms?Array.from(arrays.durations_ms.data,Number):Array(state.targets.length).fill(0);refreshLabels();lockUi(true);refreshDataset();$('recordProgress').textContent=`Loaded ${state.targets.length} samples from ${file.name}.`;log(`Loaded ${file.name}: ${state.targets.length} samples; raw gestures ${state.rawSamples.length===state.targets.length?'available':'not available'}.`);}catch(err){alert(err.message);log(`Dataset load ERROR: ${err.message}`);}finally{e.target.value='';}});
+$('datasetFile').addEventListener('change',async e=>{
+  try{
+    const file=e.target.files[0];
+    if(!file)return;
+    if((state.targets.length||state.setupLocked)&&!confirm('Replace the current dataset/setup?'))return;
+    const arrays=await NAI.loadNpz(file);
+    const ds=NAI.parseDatasetArrays(arrays);
+    if(ds.labels.length>MAX_CLASSES){
+      throw new Error(`Dataset has ${ds.labels.length} classes. The ESP32 firmware supports at most ${MAX_CLASSES}.`);
+    }
+    resetDataset(false);
+    state.N=ds.N;
+    $('normalizedLength').value=String(ds.N);
+    state.labels=[...ds.labels];
+    state.samples=ds.Xrows.map(r=>Float32Array.from(r));
+    state.targets=Array.from(ds.y,Number);
+    state.rawSamples=ds.rawRows?ds.rawRows.map(r=>({data:Float32Array.from(r.data),length:r.length,quat:r.quat?Float32Array.from(r.quat):null})):[];
+    state.rawLengths=arrays.raw_lengths?Array.from(arrays.raw_lengths.data,Number):Array(state.targets.length).fill(ds.N);
+    state.durationsMs=arrays.durations_ms?Array.from(arrays.durations_ms.data,Number):Array(state.targets.length).fill(0);
+    refreshLabels();
+    lockUi(true);
+    refreshDataset();
+    $('recordProgress').textContent=`Loaded ${state.targets.length} samples from ${file.name}.`;
+    log(`Loaded ${file.name}: ${state.targets.length} samples; raw gestures ${state.rawSamples.length===state.targets.length?'available':'not available'}.`);
+  }catch(err){
+    alert(err.message);
+    log(`Dataset load ERROR: ${err.message}`);
+  }finally{
+    e.target.value='';
+  }
+});
 
 // Results remain explicitly tied to the latest trained model and dataset.
 function addCell(tr,tag,value,extraClass=''){

@@ -1,6 +1,6 @@
 {
   "name": "NoodleAI INT8 — ESP32 / ESP32-S3",
-  "version": "int8-cad357b3b5",
+  "version": "int8-077b5d80eb",
   "new_install_prompt_erase": true,
   "new_install_improv_wait_time": 0,
   "builds": [
