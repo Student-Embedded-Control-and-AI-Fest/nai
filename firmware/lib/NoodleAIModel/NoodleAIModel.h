@@ -15,7 +15,7 @@
 class NoodleAIModel {
 public:
     static constexpr uint16_t MAX_LAYERS = 8;
-    static constexpr uint16_t MAX_CLASSES = 10;
+    static constexpr uint16_t MAX_CLASSES = 20;
     static constexpr uint16_t MAX_DIM = 1536;
     static constexpr uint8_t MAX_LABEL_BYTES = 31;
 

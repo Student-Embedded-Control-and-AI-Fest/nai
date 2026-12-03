@@ -49,13 +49,17 @@ The generic ESP32 uses UART serial (`/dev/ttyUSB*`) rather than ESP32-S3 native 
 - `wNN.bin` packed INT8 weights, `pNN.bin` quantization metadata, and the same training-derived `mean.bin`/`scale.bin` (float statistics) from the web trainer. **FP32 neural-network inference and SRAM-FP32 backend have been removed, not the float32 sensor preprocessing/scaler or browser training.**
 - Accelerometer classifier: 5 Hz LPF. Direct gyroscope classifier: **0.5 Hz HPF followed by 5 Hz LPF**. Madgwick inputs: bias-corrected gyro + independent continuous 5 Hz LPF, **no gyro HPF**.
 - Continuous Madgwick estimates are initialized once from gravity, updated between gestures; each press/release resets only the gesture buffer, not the quaternion. BLE notifications still contain six float IMU channels and four float quaternion components per sample, 208 bytes per batch of five.
-- A/B FFat model slots, BLE upload, NAI4 flags, model packaging, class predictions and mode switching are unchanged.
+- Both targets accept NAI4 models with 2 to 20 classes. BLE predictions report the zero-based class index and confidence. Serial prediction logs also include the class label.
+- The S3 Matrix displays numeric labels from 0 to 19 as written. For other labels, it displays the zero-based class index. Indices 10 to 19 fit in two digits on the matrix.
 
 ## Browser web installer
+
+Copy the included `web-trainer/js/app.js` over `js/app.js` in the NoodleAI web trainer to enable up to 20 classes in the browser.
 
 This upload contains **source only**. It does not update the existing web flasher binary or manifest. Build and verify a device-specific factory image before publishing. **Classic ESP32 flash offsets differ from the ESP32-S3**: the conventional ESP32 uses bootloader `0x1000`, partition table `0x8000`, boot_app0 `0xe000`, app `0x10000`; use esptool version-appropriate `merge_bin`/`merge-bin` with the actual build artifacts. The ESP32-S3 bootloader generally goes at `0x0000`. Do not publish a generic ESP32 image under the S3 board manifest.
 
 ## Validation status
 
 - Tested offline: MPU6050 I2C probing/configuration/signed conversion using a C++ mock; code-level checks of build targets and preprocessor structure.
-- **Not yet validated:** PlatformIO builds (toolchain and the original external Noodle checkout unavailable in this execution environment), flashing, FFat, BLE transfer, physical gesture inference, sensor axis parity, or timing/heap. The original S3 source already had working INT8 deployments, but this shared-source revision should be rebuilt and regression-tested on hardware.
+- The 20-class update was verified on a host with browser-exported INT8 packages and a simulated FFat filesystem. The model predicted the highest index for 2, 10, 11, and 20 classes and rejected 21 classes. The trainer accepted 20 classes and rejected 21, and the matrix code rendered 20 distinct predictions.
+- PlatformIO release builds and on-board behavior still need verification, including flashing, FFat, BLE transfer, physical gesture inference, sensor axes, timing, and heap use.

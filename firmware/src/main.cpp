@@ -199,11 +199,16 @@ static uint16_t xyToIndex(uint8_t x, uint8_t y) {
     return (x % 2 == 0) ? (x * 8 + y) : (x * 8 + (7 - y));
 }
 
-static void drawRows(const uint8_t rows[7], uint32_t color) {
+static void drawRows(const uint8_t *rows, uint8_t width, uint8_t height) {
+    const uint8_t left = (8 - width) / 2;
+    const uint8_t top = (8 - height) / 2;
+    const uint32_t color = pixels.Color(18, 18, 18);
     pixels.clear();
-    for (uint8_t y = 0; y < 7; ++y) {
-        for (uint8_t x = 0; x < 5; ++x) {
-            if (rows[y] & (1u << (4 - x))) pixels.setPixelColor(xyToIndex(x + 1, y), color);
+    for (uint8_t y = 0; y < height; ++y) {
+        for (uint8_t x = 0; x < width; ++x) {
+            if (rows[y] & (1u << (width - 1 - x))) {
+                pixels.setPixelColor(xyToIndex(left + x, top + y), color);
+            }
         }
     }
     pixels.show();
@@ -225,14 +230,51 @@ static void showGlyph(char c) {
         {0x0E,0x11,0x01,0x02,0x04,0x00,0x04}, // ?
         {0x1E,0x11,0x11,0x1E,0x14,0x12,0x11}, // R
     };
-    const uint32_t color = pixels.Color(18, 18, 18);
-    if (c >= '0' && c <= '9') drawRows(glyphs[c - '0'], color);
-    else if (c == 'T') drawRows(glyphs[10], color);
-    else if (c == 'R') drawRows(glyphs[12], color);
-    else drawRows(glyphs[11], color);
+    if (c >= '0' && c <= '9') drawRows(glyphs[c - '0'], 5, 7);
+    else if (c == 'T') drawRows(glyphs[10], 5, 7);
+    else if (c == 'R') drawRows(glyphs[12], 5, 7);
+    else drawRows(glyphs[11], 5, 7);
 }
 
 #endif
+
+static void showPrediction(uint16_t index, const String &label) {
+    uint16_t number = index;
+    if (label.length() == 1 && label[0] >= '0' && label[0] <= '9') {
+        number = label[0] - '0';
+    } else if (label.length() == 2 && label[0] == '1' && label[1] >= '0' && label[1] <= '9') {
+        number = 10 + label[1] - '0';
+    }
+
+    if (number < 10) {
+        showGlyph(static_cast<char>('0' + number));
+        return;
+    }
+
+#if defined(NAI_BOARD_ESP32_MPU6050)
+    Serial.printf("STATUS:%u\n", static_cast<unsigned>(number));
+    if (PIN_STATUS_LED >= 0) digitalWrite(PIN_STATUS_LED, LOW);
+#else
+    static const uint8_t digits[10][5] = {
+        {0b111, 0b101, 0b101, 0b101, 0b111},
+        {0b010, 0b110, 0b010, 0b010, 0b111},
+        {0b111, 0b001, 0b111, 0b100, 0b111},
+        {0b111, 0b001, 0b111, 0b001, 0b111},
+        {0b101, 0b101, 0b111, 0b001, 0b001},
+        {0b111, 0b100, 0b111, 0b001, 0b111},
+        {0b111, 0b100, 0b111, 0b101, 0b111},
+        {0b111, 0b001, 0b010, 0b010, 0b010},
+        {0b111, 0b101, 0b111, 0b101, 0b111},
+        {0b111, 0b101, 0b111, 0b001, 0b111},
+    };
+    static_assert(NoodleAIModel::MAX_CLASSES <= 100, "Matrix supports two-digit class numbers");
+    uint8_t rows[5];
+    for (uint8_t y = 0; y < 5; ++y) {
+        rows[y] = (digits[number / 10][y] << 4) | digits[number % 10][y];
+    }
+    drawRows(rows, 7, 5);
+#endif
+}
 
 // GPIO0 is the ESP32-S3 BOOT strapping pin. Holding it while resetting can
 // enter the ROM downloader, so NoodleAI samples it only AFTER the application
@@ -1233,10 +1275,7 @@ static void runGestureInference(uint16_t rawSamples, uint32_t durationMs) {
                   inferUs / 1000.0f, (unsigned)rawSamples, (unsigned long)durationMs,
                   model.representationName());
 
-    char glyph = '?';
-    if (name.length() == 1 && name[0] >= '0' && name[0] <= '9') glyph = name[0];
-    else if (cls < 10) glyph = static_cast<char>('0' + cls);
-    showGlyph(glyph);
+    showPrediction(cls, name);
 
     if (bleConnected) {
         char msg[24];
